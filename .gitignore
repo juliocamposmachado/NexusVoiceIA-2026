@@ -20,32 +20,26 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Segredos e configurações locais
 .env
-<<<<<<< HEAD
-src/.venv/
-.venv/
-__pycache__/
-*.pyc
-=======
+.env.*
+!.env.example
 
 # Ambientes virtuais Python
 .venv/
 venv/
 env/
+src/.venv/
 **/.venv/
 **/venv/
 
-# Cache e arquivos temporarios
+# Cache Python
 __pycache__/
 *.py[cod]
+*.pyc
 .pytest_cache/
 .mypy_cache/
-
-# Segredos e configuracoes locais
-.env
-.env.*
-!.env.example
-<<<<<<< HEAD
 
 # Credenciais e artefatos locais
 *.pem
@@ -56,24 +50,3 @@ credentials
 *.zip
 *.zip.bak
 lambda_import_build/
-=======
->>>>>>> origin/main
-
-# Ambientes virtuais
-.venv/
-src/.venv/
-venv/
-
-# Cache Python
-__pycache__/
-*.py[cod]
-
-# Segredos e configurações locais
-.env
-.env.*
-!.env.example
-
-# Dependências e builds
-node_modules/
-dist/
->>>>>>> origin/main
