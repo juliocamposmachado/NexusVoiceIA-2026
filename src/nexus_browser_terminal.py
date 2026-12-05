@@ -171,6 +171,41 @@ class EdgeCopilotBrowserError(Exception):
 
 
 # NEXUS SECTION: COPILOT_BROWSER
+# Instância compartilhada do Playwright sync: a API sync do Playwright só
+# permite UMA instância de sync_playwright() por processo — uma segunda
+# chamada a .start() falha com o erro enganoso "Sync API inside the asyncio
+# loop". O NEXUS abre vários navegadores no mesmo processo (o persistente do
+# /nexus via BrowserClient + os temporários do /agir, /chatgpt, /copilot e
+# /imagem), então todos compartilham uma única instância com contagem de
+# referências: ela só é parada quando o último navegador fecha.
+_SHARED_PLAYWRIGHT: Any = None
+_SHARED_PLAYWRIGHT_REFS = 0
+_SHARED_PLAYWRIGHT_LOCK = threading.Lock()
+
+
+def _acquire_shared_playwright() -> Any:
+    global _SHARED_PLAYWRIGHT, _SHARED_PLAYWRIGHT_REFS
+    with _SHARED_PLAYWRIGHT_LOCK:
+        if _SHARED_PLAYWRIGHT is None:
+            _SHARED_PLAYWRIGHT = sync_playwright().start()
+        _SHARED_PLAYWRIGHT_REFS += 1
+        return _SHARED_PLAYWRIGHT
+
+
+def _release_shared_playwright() -> None:
+    global _SHARED_PLAYWRIGHT, _SHARED_PLAYWRIGHT_REFS
+    with _SHARED_PLAYWRIGHT_LOCK:
+        if _SHARED_PLAYWRIGHT_REFS <= 0:
+            return
+        _SHARED_PLAYWRIGHT_REFS -= 1
+        if _SHARED_PLAYWRIGHT_REFS == 0 and _SHARED_PLAYWRIGHT is not None:
+            try:
+                _SHARED_PLAYWRIGHT.stop()
+            except Exception:
+                pass
+            _SHARED_PLAYWRIGHT = None
+
+
 class EdgeCopilotBrowser:
 
     COPILOT_URL = "https://copilot.com/chat?fromcode=cmm9tzigufu&sessionId=4b39bf2e-400d-6ca6-2a7c-dba341494dab&hasLW=true&es=SSR&redirfrom=userTypeCookie&redirfrom=cosmicRingCookie"
@@ -220,6 +255,7 @@ class EdgeCopilotBrowser:
         self.copilot_url = os.environ.get("NEXUS_COPILOT_URL", self.COPILOT_URL).strip() or self.COPILOT_URL
 
         self._playwright = None
+        self._shared_playwright = False
         self._context = None
         self._browser = None
         self._edge_process = None
@@ -318,7 +354,8 @@ class EdgeCopilotBrowser:
         if self._context is not None:
             return
 
-        self._playwright = sync_playwright().start()
+        self._playwright = _acquire_shared_playwright()
+        self._shared_playwright = True
 
         try:
 
@@ -398,12 +435,15 @@ class EdgeCopilotBrowser:
 
             if self._playwright is not None:
 
-                try:
-                    self._playwright.stop()
+                if self._shared_playwright:
+                    _release_shared_playwright()
+                else:
+                    try:
+                        self._playwright.stop()
+                    except Exception:
+                        pass
 
-                except Exception:
-                    pass
-
+                self._shared_playwright = False
                 self._playwright = None
 
     # ==========================================================
